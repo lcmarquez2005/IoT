@@ -184,9 +184,9 @@ export class TwinMotionController {
       boomX: KINEMATIC_LIMITS.boomX.initial,
       stickX: KINEMATIC_LIMITS.stickX.initial,
       bucketX: KINEMATIC_LIMITS.bucketX.initial,
-      powerOn: true,
-      musicOn: true,
-      lightOn: true,
+      powerOn: false,
+      musicOn: false,
+      lightOn: false,
     };
   }
 

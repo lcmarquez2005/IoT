@@ -30,6 +30,7 @@ import { VirtualJoystick } from './VirtualJoystick';
 import { ArmControls } from './ArmControls';
 import { CenterConsole } from './CenterConsole';
 import { useKeyboardControls } from '../hooks/useKeyboardControls';
+import { useGamepadControls } from '../hooks/useGamepadControls';
 import { WSStatus, WsEventListener, WsDisconnectListener } from '../hooks/useVehicleWebSocket';
 import { WSEventMessage } from '../types/vehicle';
 import {
@@ -623,6 +624,13 @@ export const DigitalTwinView: React.FC<DigitalTwinViewProps> = ({
     onStartContinuous: handleManualStartContinuous,
     onStopContinuous: handleManualStopContinuous,
     enabled: isActive && keyboardEnabled && activeSource === CONTROL_SOURCES.MANUAL,
+  });
+
+  useGamepadControls({
+    onCommand: handleManualCommand,
+    onStartContinuous: handleManualStartContinuous,
+    onStopContinuous: handleManualStopContinuous,
+    enabled: isActive && activeSource === CONTROL_SOURCES.MANUAL,
   });
 
   // Acciones barra superior

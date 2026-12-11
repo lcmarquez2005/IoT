@@ -8,6 +8,7 @@ import { AdminView } from './components/AdminView';
 import { DigitalTwinView } from './components/DigitalTwinView';
 import { useVehicleWebSocket } from './hooks/useVehicleWebSocket';
 import { useKeyboardControls } from './hooks/useKeyboardControls';
+import { useGamepadControls } from './hooks/useGamepadControls';
 import { enviarMovimiento, obtenerEstadoVehiculo, verificarSaludApi, verificarSaludRds } from './services/api';
 import { Smartphone } from 'lucide-react';
 import { WSEventMessage, formatCommandName } from './types/vehicle';
@@ -333,6 +334,13 @@ export function App() {
     onStartContinuous: handleStartContinuous,
     onStopContinuous: handleStopContinuous,
     enabled: keyboardEnabled && activeTab === 'control',
+  });
+
+  useGamepadControls({
+    onCommand: handleSendCommand,
+    onStartContinuous: handleStartContinuous,
+    onStopContinuous: handleStopContinuous,
+    enabled: activeTab === 'control',
   });
 
   // Comando activo ÚNICAMENTE durante una rutina DEMO

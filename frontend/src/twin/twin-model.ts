@@ -740,6 +740,9 @@ export function buildExcavatorModel() {
 
   updatePistons();
 
+  let prevPowerOn: boolean | null = null;
+  let startupStartMs = -1;
+
   return {
     root: excavatorRoot,
     nodes: {
@@ -756,18 +759,54 @@ export function buildExcavatorModel() {
       pistonBucket,
     },
     applyPose(pose: ExcavatorPose, nowMs = performance.now()) {
+      if (prevPowerOn !== null && !prevPowerOn && pose.powerOn) {
+        startupStartMs = nowMs;
+      } else if (!pose.powerOn) {
+        startupStartMs = -1;
+      }
+      prevPowerOn = pose.powerOn;
+
+      const startupElapsedSec = startupStartMs >= 0 ? (nowMs - startupStartMs) * 0.001 : Infinity;
+      const isStarting = pose.powerOn && startupElapsedSec >= 0 && startupElapsedSec < 0.75;
+
       excavatorRoot.position.set(pose.x, 0, pose.z);
       excavatorRoot.rotation.y = pose.heading;
       turretPivot.rotation.y = pose.turretY;
-      boomPivot.rotation.x = pose.boomX;
+
+      // Vibración de arranque e idle diésel cuando está encendida
+      if (isStarting) {
+        const decay = 1 - startupElapsedSec / 0.75;
+        const crankVibration = Math.sin(startupElapsedSec * 58) * 0.0011 * decay;
+        const crankRoll = Math.sin(startupElapsedSec * 44) * 0.032 * decay;
+        turretPivot.position.y = EXCAVATOR_SPECS.turret.pivotYOffsetM + crankVibration;
+        cab.rotation.z = crankRoll;
+        boomPivot.rotation.x = pose.boomX + Math.sin(startupElapsedSec * 36) * 0.018 * decay;
+      } else if (pose.powerOn) {
+        const idlePurr = Math.sin(nowMs * 0.045) * 0.00018;
+        turretPivot.position.y = EXCAVATOR_SPECS.turret.pivotYOffsetM + idlePurr;
+        cab.rotation.z = 0;
+        boomPivot.rotation.x = pose.boomX;
+      } else {
+        turretPivot.position.y = EXCAVATOR_SPECS.turret.pivotYOffsetM;
+        cab.rotation.z = 0;
+        boomPivot.rotation.x = pose.boomX;
+      }
+
       stickPivot.rotation.x = pose.stickX;
       bucketPivot.rotation.x = pose.bucketX;
 
       trackLeftTex.offset.y = -(pose.trackLeftOffset / EXCAVATOR_SPECS.track.lengthM) * 3.2;
       trackRightTex.offset.y = -(pose.trackRightOffset / EXCAVATOR_SPECS.track.lengthM) * 3.2;
 
-      ledMat.emissiveIntensity = pose.lightOn ? 3.2 : 0.08;
-      ledLight.intensity = pose.lightOn ? 0.06 : 0;
+      // Destello doble de encendido en el foquito LED
+      if (isStarting && pose.lightOn) {
+        const flashPulse = Math.sin(startupElapsedSec * Math.PI * 6) > 0 ? 5.5 : 1.1;
+        ledMat.emissiveIntensity = flashPulse;
+        ledLight.intensity = flashPulse > 3 ? 0.12 : 0.025;
+      } else {
+        ledMat.emissiveIntensity = pose.lightOn ? 3.2 : 0.08;
+        ledLight.intensity = pose.lightOn ? 0.06 : 0;
+      }
 
       musicNotesGroup.visible = Boolean(pose.musicOn);
       if (pose.musicOn) {
