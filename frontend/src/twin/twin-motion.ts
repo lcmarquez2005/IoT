@@ -109,6 +109,7 @@ export interface MotionState {
   boomVel: number;
   stickVel: number;
   bucketVel: number;
+  armCyclePhase: 'up' | 'down' | 'curl_bottom' | null;
 }
 
 export interface PoseSnapshot extends ExcavatorPose {
@@ -202,6 +203,7 @@ export class TwinMotionController {
       boomVel: 0,
       stickVel: 0,
       bucketVel: 0,
+      armCyclePhase: null,
     };
   }
 
@@ -302,14 +304,16 @@ export class TwinMotionController {
         next.vR = -this.config.turnTrackSpeedMps;
         break;
       case 5:
+        next.armCyclePhase = 'up';
         next.boomVel = -this.config.boomSpeedRadPs;
-        next.stickVel = -this.config.stickSpeedRadPs * 0.35;
-        next.bucketVel = -this.config.bucketSpeedRadPs * 0.25;
+        next.stickVel = -this.config.stickSpeedRadPs;
+        next.bucketVel = -this.config.bucketSpeedRadPs * 1.15;
         break;
       case 6:
+        next.armCyclePhase = 'down';
         next.boomVel = this.config.boomSpeedRadPs;
-        next.stickVel = this.config.stickSpeedRadPs * 0.35;
-        next.bucketVel = this.config.bucketSpeedRadPs * 0.25;
+        next.stickVel = this.config.stickSpeedRadPs;
+        next.bucketVel = this.config.bucketSpeedRadPs * 1.15;
         break;
       case 7:
         next.turretVel = -this.config.turretSpeedRadPs;
@@ -371,19 +375,48 @@ export class TwinMotionController {
       );
     }
 
-    if (boomVel !== 0 || stickVel !== 0 || bucketVel !== 0) {
+    if (this.motion.armCyclePhase || boomVel !== 0 || stickVel !== 0 || bucketVel !== 0) {
+      if (this.motion.armCyclePhase) {
+        let targetBoomVel = 0;
+        let targetStickVel = 0;
+        let targetBucketVel = 0;
+
+        if (this.motion.armCyclePhase === 'up') {
+          targetBoomVel = -this.config.boomSpeedRadPs;
+          targetStickVel = -this.config.stickSpeedRadPs;
+          targetBucketVel = -this.config.bucketSpeedRadPs * 1.15;
+        } else if (this.motion.armCyclePhase === 'down') {
+          targetBoomVel = this.config.boomSpeedRadPs;
+          targetStickVel = this.config.stickSpeedRadPs * 1.0;
+          targetBucketVel = this.config.bucketSpeedRadPs * 1.15;
+        } else if (this.motion.armCyclePhase === 'curl_bottom') {
+          targetBoomVel = 0;
+          targetStickVel = this.config.stickSpeedRadPs * 1.25;
+          targetBucketVel = this.config.bucketSpeedRadPs * 1.45;
+        }
+
+        const blend = 1 - Math.exp(-12 * dt);
+        this.motion.boomVel += (targetBoomVel - this.motion.boomVel) * blend;
+        this.motion.stickVel += (targetStickVel - this.motion.stickVel) * blend;
+        this.motion.bucketVel += (targetBucketVel - this.motion.bucketVel) * blend;
+      }
+
+      const curBoomVel = this.motion.boomVel;
+      const curStickVel = this.motion.stickVel;
+      const curBucketVel = this.motion.bucketVel;
+
       const nextBoom = clamp(
-        this.pose.boomX + boomVel * dt,
+        this.pose.boomX + curBoomVel * dt,
         KINEMATIC_LIMITS.boomX.min,
         KINEMATIC_LIMITS.boomX.max,
       );
       const nextStick = clamp(
-        this.pose.stickX + stickVel * dt,
+        this.pose.stickX + curStickVel * dt,
         KINEMATIC_LIMITS.stickX.min,
         KINEMATIC_LIMITS.stickX.max,
       );
       const nextBucket = clamp(
-        this.pose.bucketX + bucketVel * dt,
+        this.pose.bucketX + curBucketVel * dt,
         KINEMATIC_LIMITS.bucketX.min,
         KINEMATIC_LIMITS.bucketX.max,
       );
@@ -394,12 +427,59 @@ export class TwinMotionController {
         bucketX: nextBucket,
       });
 
-      if (candidateFk.minBucketY >= KINEMATIC_LIMITS.floorMinYM || boomVel < 0) {
+      const currentFk = computeArmPlanarKinematics(this.pose);
+      const hitsFloor = candidateFk.minBucketY < KINEMATIC_LIMITS.floorMinYM;
+      const movingHigher = candidateFk.minBucketY >= currentFk.minBucketY;
+
+      if (this.motion.armCyclePhase === 'curl_bottom') {
+        this.pose.stickX = nextStick;
+        this.pose.bucketX = nextBucket;
+        let guard = 0;
+        while (computeArmPlanarKinematics(this.pose).minBucketY < KINEMATIC_LIMITS.floorMinYM && guard < 10) {
+          this.pose.boomX = clamp(
+            this.pose.boomX - 0.01,
+            KINEMATIC_LIMITS.boomX.min,
+            KINEMATIC_LIMITS.boomX.max,
+          );
+          guard += 1;
+        }
+      } else if (!hitsFloor || (curBoomVel < 0 && movingHigher)) {
         this.pose.boomX = nextBoom;
         this.pose.stickX = nextStick;
         this.pose.bucketX = nextBucket;
       } else {
-        this.pose.bucketX = nextBucket;
+        const bucketOnlyFk = computeArmPlanarKinematics({
+          boomX: this.pose.boomX,
+          stickX: this.pose.stickX,
+          bucketX: nextBucket,
+        });
+        if (bucketOnlyFk.minBucketY >= KINEMATIC_LIMITS.floorMinYM || bucketOnlyFk.minBucketY >= currentFk.minBucketY) {
+          this.pose.bucketX = nextBucket;
+        }
+      }
+
+      const eps = 0.015;
+      if (this.motion.armCyclePhase === 'up') {
+        const atTop =
+          this.pose.boomX <= KINEMATIC_LIMITS.boomX.min + eps &&
+          this.pose.stickX <= KINEMATIC_LIMITS.stickX.min + eps &&
+          this.pose.bucketX <= KINEMATIC_LIMITS.bucketX.min + eps;
+        if (atTop) {
+          this.motion.armCyclePhase = 'down';
+        }
+      } else if (this.motion.armCyclePhase === 'down') {
+        const atBottomLimit = this.pose.boomX >= KINEMATIC_LIMITS.boomX.max - eps;
+        if (hitsFloor || atBottomLimit) {
+          this.motion.armCyclePhase = 'curl_bottom';
+          this.motion.boomVel = 0;
+        }
+      } else if (this.motion.armCyclePhase === 'curl_bottom') {
+        const fullyCurled =
+          this.pose.stickX >= KINEMATIC_LIMITS.stickX.max - eps &&
+          this.pose.bucketX >= KINEMATIC_LIMITS.bucketX.max - eps;
+        if (fullyCurled) {
+          this.motion.armCyclePhase = 'up';
+        }
       }
     }
 
