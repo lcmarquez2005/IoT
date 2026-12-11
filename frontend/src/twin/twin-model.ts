@@ -36,6 +36,37 @@ function createTrackTexture(): THREE.CanvasTexture {
   return tex;
 }
 
+function createMusicNoteTexture(symbol: string, color: string): THREE.CanvasTexture {
+  const canvas = document.createElement('canvas');
+  canvas.width = 128;
+  canvas.height = 128;
+  const ctx = canvas.getContext('2d')!;
+
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const grad = ctx.createRadialGradient(64, 64, 6, 64, 64, 54);
+  grad.addColorStop(0, `${color}55`);
+  grad.addColorStop(0.6, `${color}1a`);
+  grad.addColorStop(1, `${color}00`);
+  ctx.fillStyle = grad;
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+  ctx.font = 'bold 76px "Segoe UI Symbol", "Apple Color Emoji", sans-serif';
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.shadowColor = color;
+  ctx.shadowBlur = 14;
+  ctx.lineWidth = 4;
+  ctx.strokeStyle = '#0f172a';
+  ctx.strokeText(symbol, 64, 68);
+  ctx.fillStyle = color;
+  ctx.fillText(symbol, 64, 68);
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  return tex;
+}
+
 function createSideBodyDecalTexture(mirrored = false): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
   canvas.width = 512;
@@ -481,6 +512,33 @@ export function buildExcavatorModel() {
   ledLight.position.set(0, 0.034, 0.003);
   cab.add(ledLight);
 
+  const musicNotesGroup = new THREE.Group();
+  musicNotesGroup.name = 'music_notes_fx';
+  musicNotesGroup.visible = false;
+  cab.add(musicNotesGroup);
+
+  const noteConfigs = [
+    { symbol: '♪', color: '#38bdf8', xBase: -0.007, zBase: 0.004, phase: 0.0, scale: 0.0115 },
+    { symbol: '♫', color: '#34d399', xBase: 0.006, zBase: -0.004, phase: 0.2, scale: 0.0125 },
+    { symbol: '♬', color: '#fbbf24', xBase: -0.003, zBase: -0.003, phase: 0.4, scale: 0.012 },
+    { symbol: '♪', color: '#a78bfa', xBase: 0.008, zBase: 0.003, phase: 0.6, scale: 0.011 },
+    { symbol: '♫', color: '#f472b6', xBase: 0.0, zBase: 0.005, phase: 0.8, scale: 0.013 },
+  ];
+
+  const musicNotes = noteConfigs.map((cfg) => {
+    const tex = createMusicNoteTexture(cfg.symbol, cfg.color);
+    const mat = new THREE.SpriteMaterial({
+      map: tex,
+      transparent: true,
+      opacity: 0,
+      depthWrite: false,
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.scale.set(cfg.scale, cfg.scale, 1);
+    musicNotesGroup.add(sprite);
+    return { ...cfg, mat, sprite };
+  });
+
   const boomPivot = new THREE.Group();
   boomPivot.name = NODE_NAMES.BOOM_PIVOT;
   boomPivot.position.set(
@@ -697,7 +755,7 @@ export function buildExcavatorModel() {
       pistonStick,
       pistonBucket,
     },
-    applyPose(pose: ExcavatorPose) {
+    applyPose(pose: ExcavatorPose, nowMs = performance.now()) {
       excavatorRoot.position.set(pose.x, 0, pose.z);
       excavatorRoot.rotation.y = pose.heading;
       turretPivot.rotation.y = pose.turretY;
@@ -710,6 +768,28 @@ export function buildExcavatorModel() {
 
       ledMat.emissiveIntensity = pose.lightOn ? 3.2 : 0.08;
       ledLight.intensity = pose.lightOn ? 0.06 : 0;
+
+      musicNotesGroup.visible = Boolean(pose.musicOn);
+      if (pose.musicOn) {
+        const t = nowMs * 0.001;
+        const cycleSec = 2.2;
+        for (let i = 0; i < musicNotes.length; i++) {
+          const note = musicNotes[i];
+          const u = ((t / cycleSec) + note.phase) % 1;
+          const fadeIn = u < 0.2 ? u / 0.2 : 1;
+          const fadeOut = u > 0.7 ? (1 - u) / 0.3 : 1;
+          note.mat.opacity = Math.max(0, Math.min(1, fadeIn * fadeOut)) * 0.95;
+          note.mat.rotation = Math.sin(t * 3.0 + i * 1.3) * 0.2;
+
+          const y = 0.033 + u * 0.044;
+          const x = note.xBase + Math.sin(t * 2.6 + note.phase * Math.PI * 2) * 0.0045;
+          const z = note.zBase + Math.cos(t * 2.1 + note.phase * Math.PI * 2) * 0.003;
+          note.sprite.position.set(x, y, z);
+
+          const s = note.scale * (0.75 + 0.35 * Math.sin(u * Math.PI));
+          note.sprite.scale.set(s, s, 1);
+        }
+      }
 
       updatePistons();
     },

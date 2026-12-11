@@ -185,8 +185,8 @@ export class TwinMotionController {
       stickX: KINEMATIC_LIMITS.stickX.initial,
       bucketX: KINEMATIC_LIMITS.bucketX.initial,
       powerOn: true,
-      musicOn: false,
-      lightOn: false,
+      musicOn: true,
+      lightOn: true,
     };
   }
 
@@ -254,7 +254,12 @@ export class TwinMotionController {
 
     if (code === 10) {
       this.pose.powerOn = !this.pose.powerOn;
-      if (!this.pose.powerOn) {
+      if (this.pose.powerOn) {
+        this.pose.lightOn = true;
+        this.pose.musicOn = true;
+      } else {
+        this.pose.lightOn = false;
+        this.pose.musicOn = false;
         this.motion = { ...this._createIdleMotion(), source };
       }
       return { ok: true as const, toggled: 'powerOn', value: this.pose.powerOn, codigo: 10, nombre: 'ENCENDER' };

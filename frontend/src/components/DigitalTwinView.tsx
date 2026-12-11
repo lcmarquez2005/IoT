@@ -531,7 +531,7 @@ export const DigitalTwinView: React.FC<DigitalTwinViewProps> = ({
 
       const snapshot = motionRef.current.step(dtSeconds, nowMs);
       if (viewport && isActiveRef.current) {
-        viewport.model.applyPose(snapshot);
+        viewport.model.applyPose(snapshot, nowMs);
         viewport.render();
         syncManagerRef.current?.markFrameRendered(performance.now());
       }
@@ -547,7 +547,7 @@ export const DigitalTwinView: React.FC<DigitalTwinViewProps> = ({
           `x: ${snapshot.x.toFixed(3)} m · z: ${snapshot.z.toFixed(3)} m · rumbo: ${deg(snapshot.heading)}° · ` +
             `torreta: ${deg(snapshot.turretY)}° · brazo: ${deg(snapshot.boomX)}° · ` +
             `antebrazo: ${deg(snapshot.stickX)}° · pala: ${deg(snapshot.bucketX)}° · ` +
-            `LED: ${snapshot.lightOn ? 'ON' : 'OFF'}`,
+            `LED: ${snapshot.lightOn ? 'ON' : 'OFF'} · Música: ${snapshot.musicOn ? 'ON' : 'OFF'}`,
         );
       }
 
