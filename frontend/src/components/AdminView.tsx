@@ -60,7 +60,7 @@ import {
 interface AdminViewProps {
   vehiculoId: number;
   setVehiculoId: (id: number) => void;
-  setActiveTab: (tab: 'control' | 'monitoring' | 'admin') => void;
+  setActiveTab: (tab: 'control' | 'twin' | 'monitoring' | 'admin') => void;
   guestSessionToken: string | null;
   setGuestSessionToken: (token: string | null) => void;
 }
@@ -163,6 +163,7 @@ export const AdminView: React.FC<AdminViewProps> = ({
       localStorage.removeItem('IOT_AUTH_SESSION');
       localStorage.removeItem('IOT_AUTH_TOKEN');
     }
+    window.dispatchEvent(new Event('iot-auth-changed'));
   }, [session]);
 
   // Carga de catálogo comercial inicial (Público)

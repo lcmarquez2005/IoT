@@ -1,10 +1,11 @@
 import { useState, useEffect, useCallback, useRef } from 'react';
-import { Header } from './components/Header';
+import { Header, AppTab } from './components/Header';
 import { VirtualJoystick } from './components/VirtualJoystick';
 import { ArmControls } from './components/ArmControls';
 import { CenterConsole } from './components/CenterConsole';
 import { MonitoringView } from './components/MonitoringView';
 import { AdminView } from './components/AdminView';
+import { DigitalTwinView } from './components/DigitalTwinView';
 import { useVehicleWebSocket } from './hooks/useVehicleWebSocket';
 import { useKeyboardControls } from './hooks/useKeyboardControls';
 import { enviarMovimiento, obtenerEstadoVehiculo, verificarSaludApi, verificarSaludRds } from './services/api';
@@ -12,7 +13,7 @@ import { Smartphone } from 'lucide-react';
 import { WSEventMessage, formatCommandName } from './types/vehicle';
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<'control' | 'monitoring' | 'admin'>('control');
+  const [activeTab, setActiveTab] = useState<AppTab>('control');
   const [apiHealthy, setApiHealthy] = useState<boolean | null>(null);
   const [rdsHealthy, setRdsHealthy] = useState<boolean | null>(null);
 
@@ -44,8 +45,16 @@ export function App() {
   const [lastHttpResult, setLastHttpResult] = useState<string | null>(null);
   const [lastWsEvent, setLastWsEvent] = useState<string | null>(null);
 
-  // Hook del WebSocket con keep-alive
-  const { status: wsStatus, lastMessage, eventLogs, reconnect, clearLogs } = useVehicleWebSocket(vehiculoId);
+  // Hook del WebSocket con lógica unificada de Práctica 5.4
+  const {
+    status: wsStatus,
+    lastMessage,
+    eventLogs,
+    reconnect,
+    clearLogs,
+    subscribeEvents,
+    subscribeDisconnects,
+  } = useVehicleWebSocket(vehiculoId);
 
   // Detección de cambios de pantalla completa
   useEffect(() => {
@@ -432,18 +441,34 @@ export function App() {
           </div>
         </div>
 
-        {/* VISTA 2: MONITOREO EN TIEMPO REAL (PRÁCTICA 4.2 - TELEMETRÍA E HISTORIAL) */}
+        {/* VISTA 2: GEMELO DIGITAL 3D (PRÁCTICA 5.4 INTEGRADA) */}
+        <div className={activeTab === 'twin' ? 'block' : 'hidden'}>
+          <DigitalTwinView
+            isActive={activeTab === 'twin'}
+            vehiculoId={vehiculoId}
+            wsStatus={wsStatus}
+            apiHealthy={apiHealthy}
+            keyboardEnabled={keyboardEnabled}
+            subscribeWsEvents={subscribeEvents}
+            subscribeWsDisconnects={subscribeDisconnects}
+            lastWsMessage={lastMessage}
+          />
+        </div>
+
+        {/* VISTA 3: MONITOREO EN TIEMPO REAL (PRÁCTICA 4.2 + ESPEJO 3D) */}
         <div className={activeTab === 'monitoring' ? 'block' : 'hidden'}>
           <MonitoringView
+            isActive={activeTab === 'monitoring'}
             vehiculoId={vehiculoId}
             lastWsMessage={lastMessage}
             wsStatus={wsStatus}
             eventLogs={combinedLogs}
             onClearLogs={handleClearLogs}
+            subscribeWsEvents={subscribeEvents}
           />
         </div>
 
-        {/* VISTA 3: ADMINISTRACIÓN COMERCIAL MULTIUSUARIO (PRÁCTICA 4.3) */}
+        {/* VISTA 4: ADMINISTRACIÓN COMERCIAL MULTIUSUARIO (PRÁCTICA 4.3) */}
         <div className={activeTab === 'admin' ? 'block' : 'hidden'}>
           <AdminView
             vehiculoId={vehiculoId}

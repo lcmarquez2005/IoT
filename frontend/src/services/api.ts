@@ -91,18 +91,15 @@ export function getWsBaseUrl(): string {
       return saved.replace(/\/$/, '');
     }
 
-    // En localhost o red local (IP LAN), usamos el proxy de WebSocket de Vite
-    if (isLocalEnvironment()) {
-      const protocol = window.location.protocol === 'https:' ? 'wss:' : 'ws:';
-      return `${protocol}//${window.location.host}`;
-    }
-
-    // En Vercel / producción, el navegador se conecta al WebSocket seguro de AWS EC2
+    // Respetar variable de entorno si está configurada explícitamente
     const envWs = import.meta.env.VITE_WS_BASE_URL;
     if (envWs && envWs.trim() !== '') return envWs.replace(/\/$/, '');
+
+    // Igual que en Práctica 5.4: conectar directamente al endpoint WSS de AWS EC2
+    // para evitar desconexiones periódicas del proxy WS local de Vite.
     return 'wss://54.82.137.170';
   }
-  return 'ws://localhost:3000';
+  return 'wss://54.82.137.170';
 }
 
 export function setWsBaseUrl(url: string): void {

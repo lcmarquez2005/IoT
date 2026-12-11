@@ -15,7 +15,10 @@ import {
   Database,
   Wifi,
   Truck,
+  Box,
 } from 'lucide-react';
+
+export type AppTab = 'control' | 'twin' | 'monitoring' | 'admin';
 
 interface HeaderProps {
   vehicleConnected: boolean;
@@ -25,8 +28,8 @@ interface HeaderProps {
   setKeyboardEnabled: (enabled: boolean) => void;
   isFullscreen?: boolean;
   onToggleFullscreen?: () => void;
-  activeTab: 'control' | 'monitoring' | 'admin';
-  setActiveTab: (tab: 'control' | 'monitoring' | 'admin') => void;
+  activeTab: AppTab;
+  setActiveTab: (tab: AppTab) => void;
   apiHealthy?: boolean | null;
   rdsHealthy?: boolean | null;
   wsStatus?: any;
@@ -116,7 +119,7 @@ export const Header: React.FC<HeaderProps> = ({
               </div>
             </div>
 
-            {/* BARRA DE NAVEGACIÓN LIMPIA: CONTROL / MONITOREO / ADMINISTRACIÓN */}
+            {/* BARRA DE NAVEGACIÓN LIMPIA: CONTROL / GEMELO DIGITAL / MONITOREO / ADMINISTRACIÓN */}
             <nav className="flex items-center bg-slate-950 p-0.5 rounded-xl border border-slate-800" aria-label="Navegación principal">
               <button
                 type="button"
@@ -130,6 +133,19 @@ export const Header: React.FC<HeaderProps> = ({
               >
                 <Gamepad2 className="w-3.5 h-3.5" />
                 <span>Control</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => setActiveTab('twin')}
+                className={`flex items-center gap-1.5 px-3 py-1 rounded-lg text-xs font-semibold transition-all cursor-pointer ${
+                  activeTab === 'twin'
+                    ? 'bg-amber-500 text-black shadow-md font-bold'
+                    : 'text-slate-400 hover:text-white hover:bg-slate-900'
+                }`}
+                aria-current={activeTab === 'twin' ? 'page' : undefined}
+              >
+                <Box className="w-3.5 h-3.5" />
+                <span>Gemelo Digital</span>
               </button>
               <button
                 type="button"
@@ -196,21 +212,19 @@ export const Header: React.FC<HeaderProps> = ({
               RDS: <strong>{rdsHealthy ? 'Disponible' : 'Error'}</strong>
             </span>
 
-            {/* Indicador 3: WebSocket WSS en navegador */}
+            {/* Indicador 3: WebSocket WSS en navegador (misma lógica de presentación y estado que Práctica 5.4) */}
             <span
               className={`inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-semibold border ${
                 wsStatus === 'connected'
                   ? 'bg-emerald-950/80 text-emerald-400 border-emerald-500/30'
-                  : wsStatus === 'connecting'
-                  ? 'bg-amber-950/80 text-amber-400 border-amber-500/30'
                   : 'bg-slate-800 text-slate-400 border-slate-700'
               }`}
-              title="WebSocket WSS: Conexión en tiempo real del navegador con el backend"
+              title={`WebSocket WSS (${wsStatus}): Conexión en tiempo real del navegador con el backend`}
             >
               <Wifi className="w-2.5 h-2.5" />
               WSS:{' '}
               <strong>
-                {wsStatus === 'connected' ? 'Conectado' : wsStatus === 'connecting' ? 'Reconectando...' : 'Desconectado'}
+                {wsStatus === 'connected' ? 'Conectado' : 'Desconectado'}
               </strong>
             </span>
 
@@ -243,8 +257,8 @@ export const Header: React.FC<HeaderProps> = ({
               </button>
             )}
 
-            {/* Teclado Toggle (solo relevante en Control) */}
-            {activeTab === 'control' && (
+            {/* Teclado Toggle (relevante en Control y Gemelo Digital) */}
+            {(activeTab === 'control' || activeTab === 'twin') && (
               <button
                 onClick={() => setKeyboardEnabled(!keyboardEnabled)}
                 title={keyboardEnabled ? 'Controles de teclado ACTIVADOS' : 'Controles de teclado DESACTIVADOS'}

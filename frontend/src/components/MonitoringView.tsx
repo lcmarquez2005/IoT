@@ -1,8 +1,9 @@
 import React, { useState, useEffect, useRef, useCallback } from 'react';
 import { EstadoVehiculo, MovimientoHistorial, WSEventMessage, formatCommandName } from '../types/vehicle';
 import { obtenerEstadoVehiculo, obtenerHistorialVehiculo } from '../services/api';
-import { WSStatus } from '../hooks/useVehicleWebSocket';
+import { WSStatus, WsEventListener } from '../hooks/useVehicleWebSocket';
 import { TelemetryLog } from './TelemetryLog';
+import { MonitoringTwinPanel } from './MonitoringTwinPanel';
 import {
   Activity,
   History,
@@ -18,11 +19,13 @@ import {
 } from 'lucide-react';
 
 interface MonitoringViewProps {
+  isActive?: boolean;
   vehiculoId: number;
   lastWsMessage: WSEventMessage | null;
   wsStatus: WSStatus;
   eventLogs?: WSEventMessage[];
   onClearLogs?: () => void;
+  subscribeWsEvents?: (listener: WsEventListener) => () => void;
 }
 
 interface FormattedMovementItem {
@@ -37,11 +40,13 @@ interface FormattedMovementItem {
 }
 
 export const MonitoringView: React.FC<MonitoringViewProps> = ({
+  isActive = true,
   vehiculoId,
   lastWsMessage,
   wsStatus,
   eventLogs = [],
   onClearLogs,
+  subscribeWsEvents,
 }) => {
   const [estado, setEstado] = useState<EstadoVehiculo | null>(null);
   const [historial, setHistorial] = useState<FormattedMovementItem[]>([]);
@@ -392,6 +397,15 @@ export const MonitoringView: React.FC<MonitoringViewProps> = ({
           </span>
         </div>
       </div>
+
+      {/* PANEL GEMELO DIGITAL EN VIVO (CLONANDO MOVIMIENTOS WEBSOCKET) */}
+      <MonitoringTwinPanel
+        isActive={isActive}
+        vehiculoId={vehiculoId}
+        wsStatus={wsStatus}
+        lastWsMessage={lastWsMessage}
+        subscribeWsEvents={subscribeWsEvents}
+      />
 
       {/* TABLA DINÁMICA: LOS 10 ÚLTIMOS MOVIMIENTOS INDIVIDUALES */}
       <div className="bg-slate-900/80 border border-slate-800 rounded-2xl p-4 sm:p-5 shadow-xl backdrop-blur-md">
