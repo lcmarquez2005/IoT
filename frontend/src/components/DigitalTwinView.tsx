@@ -106,6 +106,8 @@ export const DigitalTwinView: React.FC<DigitalTwinViewProps> = ({
   const arbiterRef = useRef<ControlArbiter | null>(null);
   const viewportRef = useRef<TwinViewportHandle | null>(null);
   const stageWrapperRef = useRef<HTMLDivElement>(null);
+  const controlFsRef = useRef<HTMLDivElement>(null);
+  const nativeControlFsRef = useRef(false);
   const viewportElRef = useRef<HTMLDivElement>(null);
 
   // Estado UI Reactivo
@@ -119,6 +121,7 @@ export const DigitalTwinView: React.FC<DigitalTwinViewProps> = ({
   const [loading3d, setLoading3d] = useState(true);
   const [error3d, setError3d] = useState<string | null>(null);
   const [isStageFs, setIsStageFs] = useState(false);
+  const [isControlFs, setIsControlFs] = useState(false);
   const [logs, setLogs] = useState<LogEntry[]>([]);
   const logSeqRef = useRef(0);
 
@@ -565,9 +568,15 @@ export const DigitalTwinView: React.FC<DigitalTwinViewProps> = ({
     };
   }, [appendLog]);
 
-  // Fullscreen del visor 3D y seguridad al ocultar pestaña
+  // Fullscreen del visor 3D, fullscreen del control móvil y seguridad al ocultar pestaña
   useEffect(() => {
-    const onFs = () => setIsStageFs(Boolean(document.fullscreenElement));
+    const onFs = () => {
+      setIsStageFs(document.fullscreenElement === stageWrapperRef.current);
+      if (nativeControlFsRef.current && !document.fullscreenElement) {
+        nativeControlFsRef.current = false;
+        setIsControlFs(false);
+      }
+    };
     const onVis = () => {
       if (document.hidden) {
         stopSensorsMode();
@@ -689,6 +698,25 @@ export const DigitalTwinView: React.FC<DigitalTwinViewProps> = ({
     }
   };
 
+  useEffect(() => {
+    if (!isControlFs) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [isControlFs]);
+
+  useEffect(() => {
+    if (!isActive || activeSource !== CONTROL_SOURCES.MANUAL) {
+      if (nativeControlFsRef.current && document.fullscreenElement === controlFsRef.current) {
+        document.exitFullscreen?.().catch(() => {});
+      }
+      nativeControlFsRef.current = false;
+      setIsControlFs(false);
+    }
+  }, [isActive, activeSource]);
+
   const handleToggleStageFs = () => {
     const target = stageWrapperRef.current;
     if (!target) return;
@@ -697,6 +725,29 @@ export const DigitalTwinView: React.FC<DigitalTwinViewProps> = ({
     } else {
       document.exitFullscreen?.().catch(() => {});
     }
+  };
+
+  const handleEnterControlFs = () => {
+    setIsControlFs(true);
+    const target = controlFsRef.current;
+    if (target && !document.fullscreenElement && typeof target.requestFullscreen === 'function') {
+      target
+        .requestFullscreen()
+        .then(() => {
+          nativeControlFsRef.current = true;
+        })
+        .catch(() => {
+          nativeControlFsRef.current = false;
+        });
+    }
+  };
+
+  const handleExitControlFs = () => {
+    setIsControlFs(false);
+    if (nativeControlFsRef.current && document.fullscreenElement) {
+      document.exitFullscreen?.().catch(() => {});
+    }
+    nativeControlFsRef.current = false;
   };
 
   // Cambio de fuente (Exclusión mutua estricta)
@@ -1119,8 +1170,47 @@ export const DigitalTwinView: React.FC<DigitalTwinViewProps> = ({
 
             {/* PANEL 1: MANUAL — Control Remoto Original en versión adaptada compacta */}
             {activeSource === CONTROL_SOURCES.MANUAL && (
-              <div className="space-y-3">
-                <div className="grid grid-cols-2 gap-2 items-center justify-items-center bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5">
+              <div
+                ref={controlFsRef}
+                className={
+                  isControlFs
+                    ? 'fixed inset-0 z-[100] bg-slate-950 flex flex-col justify-between p-3 gap-3 overflow-y-auto select-none'
+                    : 'space-y-3'
+                }
+              >
+                {isControlFs ? (
+                  <div className="flex items-center justify-between shrink-0">
+                    <span className="text-xs font-bold uppercase tracking-wider text-amber-300 flex items-center gap-1.5">
+                      <Gamepad2 className="w-4 h-4" />
+                      Control Manual
+                    </span>
+                    <button
+                      type="button"
+                      onClick={handleExitControlFs}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold cursor-pointer"
+                    >
+                      <Minimize2 className="w-3.5 h-3.5" />
+                      <span>Salir</span>
+                    </button>
+                  </div>
+                ) : (
+                  <div className="flex justify-end md:hidden">
+                    <button
+                      type="button"
+                      onClick={handleEnterControlFs}
+                      className="flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-300 border border-amber-500/40 text-xs font-semibold cursor-pointer transition-colors"
+                    >
+                      <Maximize2 className="w-3.5 h-3.5" />
+                      <span>Pantalla completa</span>
+                    </button>
+                  </div>
+                )}
+
+                <div
+                  className={`grid grid-cols-2 gap-2 items-center justify-items-center bg-slate-950/60 border border-slate-800/80 rounded-xl p-2.5 ${
+                    isControlFs ? 'flex-1' : ''
+                  }`}
+                >
                   <VirtualJoystick
                     compact
                     onCommand={handleManualCommand}
